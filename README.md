@@ -1,7 +1,7 @@
 # Motorola-68000-single-board-computer
 Information about a single board computer based on Motorola 68000 microprocessor
 
-![image] (Pictures/Entire Board.jpg)
+![image](Pictures/Entire%20Board.jpg)
 I built this board as part of a class almost 30 years ago. I had it on a resume I used for a mock interview and I was asked about it. Unfortunately, I couldn't answer many questions about it, so I asked ChatGPT. With its help, I managed to recreate the source firmware.
 
 This was a wire-wrapped 68000 single-board computer built for an electrical engineering course at the University of Nevada, Reno. It ran a menu-driven program from EPROM. A dedicated text terminal provided the keyboard and screen, and an LED bar graph on the board could display an animated cursor.
@@ -10,14 +10,14 @@ The startup banner credits “THREE STOOGES COMPUTER COMPANY.” The menu items 
 
 This computer was, more than likely, connected to some dumb terminal. I don't recall any information about it, but from the source file it seems to be 9600 baud, no parity, 8 data bits, and 1 stop bit .
 
-##Architecture
-![image](Pictures/Motorola 68000 Architecture)
+## Architecture
+![](Pictures/Motorola%2068000%20SBC%20architecture.png)
 The dashed connections represent probable wiring that still requires physical verification. The 74ALS373's assignment to the LED display also remains inferred.
 
-#EPROM and SRAM
+### EPROM and SRAM
 The original assumption that both memory types operate in pairs appears correct.
 | Component | Upper data byte | Lower data byte |
-|  --- | --- |
+|  --- | --- | --- |
 | EPROM | TMS2732A | TMS2732A |
 | SRAM | GM76C28A-10 | GM76C28A-10 |
 | Data lines | D15–D8 | D7–D0 |
@@ -25,20 +25,21 @@ The original assumption that both memory types operate in pairs appears correct.
 
 This is consistent with the 68000's 16-bit external data bus and the installed memory capacities.
 
-#MC68681 DUART
+### MC68681 DUART
 The disassembly establishes the following register assignments.
 | Address | Read | Write |
-|  --- | --- |
+|  --- | --- | --- |
 | $4001 | Mode register A | Mode register A |
 | $4003 | Status register A | Clock select register A |
 | $4005 | — | Command register A |
 | $4007 | Receive buffer A | Transmit buffer A |
 | $4009 | Input port change register | Auxiliary control register |
+
 The odd addresses strongly indicate that the DUART is connected to D7–D0, using the lower data strobe (/LDS).
 
 We also established that the firmware uses polling for terminal communication.
 
-#LED bar graph and 74ALS373
+# LED bar graph and 74ALS373
 ```move.b  (CURSOR_STATE).W,(LED_OUTPUT).L```
 
 Where:
@@ -48,7 +49,7 @@ Because $8000 is an even address and the instruction performs a byte write, the 
 
 Consequently, the probable wiring is:
 | Device | Data lines | Strobe |
-| --- | --- |
+| --- | --- | --- |
 | MC68681 | D7–D0 | /LDS |
 | 74ALS373 | D15–D8 | /UDS |
 
@@ -56,7 +57,7 @@ The latch would retain the LED pattern while the processor performs other operat
 
 The firmware confirms the separate memory-mapped LED output. Physical tracing would confirm that the 74ALS373 implements it.
 
-##Address decoding
+## Address decoding
 The corrected addresses reveal a remarkably simple pattern.
 | Device | Base address | A15 | A14 | A13 |
 | --- | --- | --- | --- | --- |
@@ -65,7 +66,7 @@ The corrected addresses reveal a remarkably simple pattern.
 | DUART | $4000 | 0 | 1 | 0 |
 | LED | $8000 | 1 | 0 | 0 |
 
-##Additional discoveries from the firmware
+## Additional discoveries from the firmware
 We now know considerably more about the software architecture as well.
 | Address | Purpose |
 | --- | --- |
@@ -88,13 +89,13 @@ There is also an important distinction between the two stack addresses. The proc
 
 Both addresses are therefore correct. I don't know why we change the stack pointer. 
 
-##What happens when you press a key
+## What happens when you press a key
 
 While it's waiting, the cursor will change 'rotate' between - \ | / characters.
 
 The terminal sends a serial character over RS-232. The DS14C232CN converts the electrical signal to logic levels. Channel A of the MC68681P assembles the incoming bits into a byte. The CPU checks the status register, reads the byte and stores it in RAM. At the menu, a valid digit selects a routine from a table of six addresses. Text returns to the terminal through the same chips in reverse order.
 
-##Component guide
+## Component guide
 
 | Component | Role on the board |
 |  --- | --- |
@@ -111,7 +112,7 @@ The terminal sends a serial character over RS-232. The DS14C232CN converts the e
 | Red and yellow resistor packs | Group several resistors in each package. Likely uses include limiting LED current and pulling idle signal lines to a defined level. Wiring determines which applies. |
 | Blue 26-pin header | Communicate with board. At least eight wires were traced directly from the second connector to the DUART. That makes general-purpose I/O plausible. |
 
-##Memory map from the reconstructed firmware
+## Memory map from the reconstructed firmware
 
 | Hex address | Evidence and use |
 | --- | --- |
@@ -120,7 +121,7 @@ The terminal sends a serial character over RS-232. The DS14C232CN converts the e
 | $4001–$4009 at odd addresses | DUART registers used by the program. Reading $4003 returns status. Writing there selects the clock. Reading $4007 receives a byte and writing there transmits one.|
 | $8000 | A byte write updates the LED display. |
 
-##What the six commands do
+## What the six commands do
 
 1. Echo characters back to the terminal until Escape.
 2. Set the cursor rate by changing the delay between updates.
@@ -129,6 +130,6 @@ The terminal sends a serial character over RS-232. The DS14C232CN converts the e
 5. Show hexadecimal codes for typed characters.
 6. Switch the cursor between the LED bar graph and the terminal.
 
-##Evidence and remaining questions
+## Evidence and remaining questions
 
 Based on the component markings, wiring observations and course recollections, cross-checked against firmware_reconstructed.asm. The addresses describe what the program accesses. Confirming the full address decoding, LED latch connections and external pinout would require tracing the wire-wrap connections and checking the GAL logic.
