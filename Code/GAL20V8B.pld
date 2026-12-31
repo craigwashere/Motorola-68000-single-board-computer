@@ -1,0 +1,80 @@
+Name     SBC68K;
+PartNo   001;
+Date     12/28/2026;
+Revision 1.0;
+Designer Reconstruction;
+Company  None;
+Assembly MC68000 SBC;
+Location Bus controller;
+Device   g20v8ma;
+
+/* MC68000 single-board computer - GAL20V8B, 24-pin DIP, complex mode.
+ * Reconstructed from gal20v8b.jed (2706 raw fuse bytes) and board traces.
+ * Signal names represent physical pin levels. Suffix _N means active low.
+ * CUPL operators: ! complement, & AND, # OR.
+ * Pins 12 and 24 are GND and +5 V. Pins 10, 11, 13, 14 and 23
+ * are unused by the equations. Pin 15 has no enabled output terms.
+ */
+
+/* Bus inputs. The disjoint byte lanes share one read/write signal. */
+PIN  1 = LDS_N;       /* CPU 8: lower byte, odd address, D0-D7 */
+PIN  2 = RD_WR;       /* CPU 9: high for read, low for write */
+PIN  3 = UDS_N;       /* CPU 7: upper byte, even address, D8-D15 */
+PIN  4 = AS_N;        /* CPU 6: address strobe */
+
+/* 74LS138 outputs selected by A15..A13 during an address strobe.
+ * Ranges below show the low 16 address bits. Y2 selects the DUART
+ * directly and does not enter the GAL.
+ */
+PIN  5 = LED_CS_N;    /* Y4, decoder 11: $8000-$9FFF */
+PIN  6 = RAM_CS_N;    /* Y1, decoder 14: $2000-$3FFF */
+PIN  7 = ROM_CS_N;    /* Y0, decoder 15: $0000-$1FFF */
+PIN  8 = DELAY_Q2;    /* KS74HCTLS164N pin 5: third stage */
+PIN  9 = UART_ACK_N;  /* MC68681P pin 9: peripheral acknowledge */
+
+/* Combinational outputs. */
+PIN 16 = ODD_WE_N;    /* Odd GM76C28A pin 21 */
+PIN 17 = ODD_OE_N;    /* Odd SRAM and TMS2732A pin 20 */
+PIN 18 = EVEN_WE_N;   /* Even GM76C28A pin 21 */
+PIN 19 = LATCH_N;     /* 74LS14 pin 9, inverted to 373 LE pin 11 */
+PIN 20 = SHIFT_CLR_N; /* 164 pin 9: asynchronous clear */
+PIN 21 = DTACK_N;     /* MC68000 pin 10 */
+PIN 22 = EVEN_OE_N;   /* Even SRAM and TMS2732A pin 20 */
+
+/* Each used macrocell has an unconditional output enable.
+ * The OE_N signals below control memory chips, not GAL tristates.
+ */
+ODD_WE_N.OE    = 'b'1;
+ODD_OE_N.OE    = 'b'1;
+EVEN_WE_N.OE   = 'b'1;
+LATCH_N.OE     = 'b'1;
+SHIFT_CLR_N.OE = 'b'1;
+DTACK_N.OE     = 'b'1;
+EVEN_OE_N.OE   = 'b'1;
+
+/* The 74LS138 drives memory chip selects separately. A lane strobe
+ * alone qualifies these read/write signals, even outside memory space.
+ * Original product rows 49, 41, 33 and 1 (zero based).
+ */
+ODD_WE_N  = !(!RD_WR & !LDS_N);
+ODD_OE_N  = !( RD_WR & !LDS_N);
+EVEN_WE_N = !(!RD_WR & !UDS_N);
+EVEN_OE_N = !( RD_WR & !UDS_N);
+
+/* Row 25 uses feedback from pin 18. A write to the upper byte of
+ * the LED region opens the transparent latch via the external inverter.
+ */
+LATCH_N = !(!LED_CS_N & !EVEN_WE_N);
+
+/* Rows 17-19. Any true term asserts clear. Preserve the distinct
+ * read and write timing conditions of the original GAL.
+ * This clears the timing register only, not the CPU or DUART.
+ */
+SHIFT_CLR_N = !((LDS_N & UDS_N & AS_N)
+              # (RD_WR & LDS_N & UDS_N)
+              # (LED_CS_N & RAM_CS_N & ROM_CS_N));
+
+/* Row 9. A high shift-register Q2 or a low DUART acknowledge
+ * pulls the CPU acknowledge low. No timeout term is present.
+ */
+DTACK_N = !DELAY_Q2 & UART_ACK_N;

@@ -99,15 +99,18 @@ The terminal sends a serial character over RS-232. The DS14C232CN converts the e
 
 | Component | Role on the board |
 |  --- | --- |
-| TS68000CP10 | 10 MHz processor with a 16-bit data bus. It executes the firmware and accesses memory and peripherals by address. |
 | Two TMS2732A-45JL EPROMs | Each holds 4 KiB without power. Together they provide 8 KiB of storage, split into even and odd bytes of each 16-bit word.|
 | Two GM76C28A-10 SRAMs | Each provides 2 KiB of writable memory. The 4 KiB pair holds the stack, received characters and cursor settings. |
-| MC68681P DUART |Provides two serial channels, a counter/timer and general-purpose I/O. For this project, we only used 1 channel. |
-| DS14C232CN | Converts between logic levels and RS-232 voltages in both directions for serial communication. |
-| GAL20V8B | Programmable logic, likely involved in selecting devices or coordinating bus cycles. Its programmed equations remain unknown. |
+| 74MCTLS164N | 8-Bit parallel out shift register |
 | DM74ALS138N | A 3-to-8 decoder. It can turn three address bits and enable signals into individual chip selects. |
-| SN74ALS04N | Six inverters that reverse signal polarity. |
 | 74ALS373 | An eight-bit latch that can hold a value after the CPU finishes a write. It likely keeps the LED pattern stable between updates. |
+| GAL20V8B | Programmable logic, likely involved in selecting devices or coordinating bus cycles. Its programmed equations remain unknown. |
+| TS68000CP10 | 10 MHz processor with a 16-bit data bus. It executes the firmware and accesses memory and peripherals by address. |
+| DS14C232CN | Converts between logic levels and RS-232 voltages in both directions for serial communication. |
+| MC68681P DUART |Provides two serial channels, a counter/timer and general-purpose I/O. For this project, we only used 1 channel. |
+| Clock oscillator | CPU clock generation |
+| SN74ALS04N | Six inverters that reverse signal polarity. |
+| SN74LS74N | dual D flip-flop logic |
 | LED bar graph | Displays the pattern written to address $8000. The firmware changes the pattern over time. |
 | Red and yellow resistor packs | Group several resistors in each package. Likely uses include limiting LED current and pulling idle signal lines to a defined level. Wiring determines which applies. |
 | Blue 26-pin header | Communicate with board. At least eight wires were traced directly from the second connector to the DUART. That makes general-purpose I/O plausible. |
@@ -129,6 +132,90 @@ The terminal sends a serial character over RS-232. The DS14C232CN converts the e
 4. Show decimal codes for typed characters.
 5. Show hexadecimal codes for typed characters.
 6. Switch the cursor between the LED bar graph and the terminal.
+
+## The genius of the firmware
+One particular note of the firmware is the command dispatcher. It's essentially an array of function pointers, very similar to C or C++. Each entry contains the 32-bit address of a command handler. Since the labels are already defined, we can define a memory block of their addresses:
+
+```
+COMMAND_TABLE:
+	DC.L    CHAR_ECHO           ; Command 1 - Character echo
+	DC.L    SET_CURSOR_RATE     ; Command 2 - Set cursor speed
+	DC.L    RAM_TEST            ; Command 3 - RAM diagnostics
+	DC.L    DEC_MODE            ; Command 4 - Decimal display
+	DC.L    HEX_MODE            ; Command 5 - Hexadecimal display
+	DC.L    TOGGLE_CURSOR_MODE  ; Command 6 - Toggle LED/terminal
+```
+
+### How the dispatch mechanism works
+Suppose the user enters '4' to select decimal mode.
+
+| Instruction | Result |
+| --- | --- |
+| CLR.L D0 | D0 = $00000000 |
+| MOVE.B CHAR_BUF,D0 | D0 = $00000034 (ASCII '4') |
+| SUBI.B #'1',D0 | D0 = $00000003 |
+| MOVEA.L #COMMAND_TABLE,A0 | A0 = $0000012C |
+| LSL.L #2,D0 | D0 = $0000000C |
+| ADDA.L D0,A0 | A0 = $00000138 |
+| MOVEA.L (A0),A1 | A1 = $00000622 |
+| JMP (A1) | PC = $00000622 |
+
+Execution then continues at the DEC_MODE label.
+
+The ```LSL.L #2,D0``` instruction is necessary because each table entry occupies four bytes.
+
+We use ```JUMP``` instead of ```JSR``` because we pushed the address of the menu on the stack. ```RTS``` pops the address off the stack, ```JSR``` would push an additional wrong address on to the stack.
+
+Honestly, I'm not sure if this was written or the assmebler optimized it. Considering it was written late 1998, maybe unlikely. However, my then partner is now Senior Developer somewhere, so, he could have written it.
+
+### Decimal Mode
+Also of interest is the printing of decimal equivalent characters. Not as clever as the command dispatcher, but clever nonetheless. 
+
+The character is read in to D7. After the usual checks, we divide by 100. After division, the quotent is in the lower order byte D7 and the remainder is in upper order of D7.
+
+```PRINT_DECIMAL_DIGIT``` copies all 4 bytes of D7 to D6, strips the high byte, and rolls the bits 2 bytes. In the ```DEC_MODE``` function, we divide by 10, again doing the quotient/remainder hokey-pokey before printing the digit, that also does its dance. The we just add '0' to get a printable digit and write it, just like ```PRINT_DECIMAL_DIGIT```.
+
+## GAL20V8B
+The Lattice chip near the CPU appears to be a GAL20V8B, a Generic Array Logic device. (PLD)
+
+This is an early form of electrically reprogrammable digital logic with eight configurable output logic macrocells. The GAL functions as the board's bus controller, providing memory control, LED latch control, wait-state timing control, and bus-cycle acknowledgment.
+
+![](Pictures/GAL20V8B.png)
+
+### Memory control
+```
+ODD_WE_N  = !(!RD_WR & !LDS_N);
+ODD_OE_N  = !( RD_WR & !LDS_N);
+
+EVEN_WE_N = !(!RD_WR & !UDS_N);
+EVEN_OE_N = !( RD_WR & !UDS_N);
+```
+These four equations implement the MC68000's byte-lane control. With the signals being active low, we strobe /LDS to read/write even bytes, /UDS to read/write odd bytes, neither for both.
+
+(Chip select is handled through the 3-to-8 decoder.)
+
+### LED latch control
+A write to the upper byte lane within the LED address region asserts /LATCH. A 74LS14 inverter converts this into the active-high latch-enable signal for the 74LS373. This establishes that the LED interface uses the upper data byte, D8–D15, for its write control.
+
+### Wait-state generator control
+This controls the asynchronous clear input of the external 74HCTLS164 shift register.
+
+The register is cleared when any of the following conditions is true.
+- All three bus strobes are inactive.
+- A read is indicated and neither byte strobe is active.
+- None of the LED, RAM, or ROM regions is selected.
+
+The separate read and write conditions establish different timing behavior for those bus cycles. This signal clears the timing register only. It does not reset the CPU or DUART.
+
+### Bus acknowledgment
+The GAL asserts /DTACK whenever either of these conditions occurs.
+- The third stage of the shift register, Q2, goes high.
+- The MC68681 DUART asserts its active-low acknowledgment.
+
+### Final Architecture
+![](Pictures/GAL20V8B-Architecture.png)
+
+[I don't remember programming the GAL20V8B, but it has been almost 30 years. There's only a handful of equations, so it's possible my lab partner or I programmed it. It's also equally likely, it was provided.]
 
 ## Evidence and remaining questions
 

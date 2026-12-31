@@ -49,14 +49,14 @@ INITIAL_SSP		EQU		$00002FFE
 ;ADDRESS_ERROR_HANDLER	EQU	$000001A2
 ;ILLEGAL_INSTRUCTION_HANDLER	EQU	$000001AC
 
-		ORG		$00000000
+	ORG		$00000000
 VECTOR_TABLE:
-		DC.L	INITIAL_SSP
-		DC.L	RESET_HANDLER
-		DC.L	BUS_ERROR_HANDLER
-		DC.L	ADDRESS_ERROR_HANDLER
-		DC.L	ILLEGAL_INSTRUCTION_HANDLER
-		DCB.L	27,DEFAULT_EXCEPTION_HANDLER					; generate 27 consecutive 32-bit
+	DC.L	INITIAL_SSP
+	DC.L	RESET_HANDLER
+	DC.L	BUS_ERROR_HANDLER
+	DC.L	ADDRESS_ERROR_HANDLER
+	DC.L	ILLEGAL_INSTRUCTION_HANDLER
+	DCB.L	27,DEFAULT_EXCEPTION_HANDLER						; generate 27 consecutive 32-bit
 																; entries containing the address
 																; of DEFAULT_EXCEPTION_HANDLER
 
@@ -64,75 +64,75 @@ VECTOR_TABLE:
 ;*											RESET_HANDLER										*
 ;************************************************************************************************
 RESET_HANDLER:
-		MOVEA.L		#$2FE0,SP									; INITIALIZE STACK POINTER
-		MOVE.B		#$30,(DUART_CRA).W							; RESET TRANSMITTER
-		MOVE.B		#$20,(DUART_CRA).W							; RESET RECEIVER
-		MOVE.B		#$10,(DUART_CRA).W							; RESET MODE REGISTER POINTER TO MR1A
-		MOVE.B		#$13,(DUART_MRA).W							; MR1A: NO PARITY, 8 BITS PER CHARACTER
-		MOVE.B		#$7,(DUART_MRA).W							; MR2A: NORMAL MODE; 1 STOP BIT
-		MOVE.B		#$BB,(DUART_CSRA).W							; SET BAUD RATE
-		MOVE.B		#$5,(DUART_CRA).W							; ENABLE TRANSMITTER AND RECEIVER
-		MOVE.B		#$40,(CURSOR_DELAY).W						; INITIALIZE RAM VARIABLES
-		MOVE.B		#$FF,(CURSOR_MODE).W
-		CLR.L		D0											; CLEAR DATA REGISTERS
-		CLR.L		D1
-		CLR.L		D2
-		CLR.L		D3
-		CLR.L		D4
-		CLR.L		D5
-		CLR.L		D6
-		CLR.L		D7
+	MOVEA.L		#$2FE0,SP										; INITIALIZE STACK POINTER
+	MOVE.B		#$30,(DUART_CRA).W								; RESET TRANSMITTER
+	MOVE.B		#$20,(DUART_CRA).W								; RESET RECEIVER
+	MOVE.B		#$10,(DUART_CRA).W								; RESET MODE REGISTER POINTER TO MR1A
+	MOVE.B		#$13,(DUART_MRA).W								; MR1A: NO PARITY, 8 BITS PER CHARACTER
+	MOVE.B		#$7,(DUART_MRA).W								; MR2A: NORMAL MODE; 1 STOP BIT
+	MOVE.B		#$BB,(DUART_CSRA).W								; SET BAUD RATE
+	MOVE.B		#$5,(DUART_CRA).W								; ENABLE TRANSMITTER AND RECEIVER
+	MOVE.B		#$40,(CURSOR_DELAY).W							; INITIALIZE RAM VARIABLES
+	MOVE.B		#$FF,(CURSOR_MODE).W
+	CLR.L		D0												; CLEAR DATA REGISTERS
+	CLR.L		D1
+	CLR.L		D2
+	CLR.L		D3
+	CLR.L		D4
+	CLR.L		D5
+	CLR.L		D6
+	CLR.L		D7
 MAIN_MENU:
-		BSR.W		DISPLAY_MENU								; DISPLAY MENU
-		BSR.W		INITIALIZE_CURSOR							; START CURSOR ANIMATION
+	BSR.W		DISPLAY_MENU									; DISPLAY MENU
+	BSR.W		INITIALIZE_CURSOR								; START CURSOR ANIMATION
 CURSOR_LOOP:		
-		MOVE.		(CURSOR_DELAY).W,D5							; THIS IS PART DELAY FOR CURSOR ANIMATION
+	MOVE.		(CURSOR_DELAY).W,D5								; THIS IS PART DELAY FOR CURSOR ANIMATION
 OUTER_DELAY:
-		MOVE.W		#$400,D6									; SETUP CURSOR ANIMATION TIMER
+	MOVE.W		#$400,D6										; SETUP CURSOR ANIMATION TIMER
 INNER_DELAY:
-		BSR.W		RX_READY									; CHECK IF CHARACTER TO READ
-		BNE.W		PROCESS_COMMAND								; IF CHARACTER AVAILABLE, PROCESS IT
-		SUBQ.W		#$1,D6										; ADJUST TIMER AND
-		BNE.B		INNER_DELAY									; CHECK AGAIN
-		SUBQ.W		#$1,D5
-		BNE.B		OUTER_DELAY
-		BSR.W		UPDATE_CURSOR								; 'ANIMATE' CURSOR
-		BRA.B		CURSOR_LOOP
+	BSR.W		RX_READY										; CHECK IF CHARACTER TO READ
+	BNE.W		PROCESS_COMMAND									; IF CHARACTER AVAILABLE, PROCESS IT
+	SUBQ.W		#$1,D6											; ADJUST TIMER AND
+	BNE.B		INNER_DELAY										; CHECK AGAIN
+	SUBQ.W		#$1,D5
+	BNE.B		OUTER_DELAY
+	BSR.W		UPDATE_CURSOR									; 'ANIMATE' CURSOR
+	BRA.B		CURSOR_LOOP
 PROCESS_COMMAND:
-		BSR.W		CLEAR_CURSOR								; ERASE CURSOR
-		PEA			(MAIN_MENU).W
-		BSR.W		READ_CHAR
-		BSR.W		WRITE_CHAR
-		
+	BSR.W		CLEAR_CURSOR									; ERASE CURSOR
+	PEA			(MAIN_MENU).W
+	BSR.W		READ_CHAR
+	BSR.W		WRITE_CHAR
+	
 ;************************************************************************************************
 ;*											COMMAND PROCESSING									*
 ;************************************************************************************************
-		CLR.L		D0											; Clear command register
-		MOVE.B		(CHAR_BUF).W,D0								; Get input character
-		CMPI.B		#'7',D0										; Check upper bound
-		BCC.W		COMMAND_ERROR								; Reject characters >= '7'
-		SUBI.B		#'1',D0										; Convert ASCII to zero-based index
-		BCS.W		COMMAND_ERROR								; Reject characters below '1'
-		MOVEA.L		#COMMAND_TABLE,A0							; Load dispatch table address
-		LSL.L		#2,D0										; Multiply index by 4
-		ADDA.L		D0,A0										; Calculate table entry address
-		MOVEA.L		(A0),A1										; Retrieve command handler address
-		JMP			(A1)										; Execute selected command
+	CLR.L		D0												; Clear command register
+	MOVE.B		(CHAR_BUF).W,D0									; Get input character
+	CMPI.B		#'7',D0											; Check upper bound
+	BCC.W		COMMAND_ERROR									; Reject characters >= '7'
+	SUBI.B		#'1',D0											; Convert ASCII to zero-based index
+	BCS.W		COMMAND_ERROR									; Reject characters below '1'
+	MOVEA.L		#COMMAND_TABLE,A0								; Load dispatch table address
+	LSL.L		#2,D0											; Multiply index by 4
+	ADDA.L		D0,A0											; Calculate table entry address
+	MOVEA.L		(A0),A1											; Retrieve command handler address
+	JMP			(A1)											; Execute selected command
 
 COMMAND_ERROR:
-		BSR.W		INVALID_COMMAND								; Display error message
-		RTS														; Return to main menu
+	BSR.W		INVALID_COMMAND									; Display error message
+	RTS															; Return to main menu
 
 ;************************************************************************************************
 ;*											COMMAND DISPATCH TABLE								*
 ;************************************************************************************************
 COMMAND_TABLE:
-		DC.L	CHAR_ECHO
-		DC.L	SET_CURSOR_RATE
-		DC.L	RAM_TEST
-		DC.L	DEC_MODE
-		DC.L	HEX_MODE
-		DC.L	TOGGLE_CURSOR_MODE
+	DC.L	CHAR_ECHO											; Command 1 - Character echo
+	DC.L	SET_CURSOR_RATE										; Command 2 - Set cursor speed
+	DC.L	RAM_TEST											; Command 3 - RAM diagnostics
+	DC.L	DEC_MODE											; Command 4 - Decimal display
+	DC.L	HEX_MODE											; Command 5 - Hexadecimal display
+	DC.L	TOGGLE_CURSOR_MODE									; Command 6 - Toggle LED/terminal
 
 ;************************************************************************************************
 ;*											RX_READY											*
@@ -538,7 +538,7 @@ TOGGLE_CURSOR_MODE:
 	BRA.W		RESTART_CURSOR
 
 SET_LED_MODE:
-	MOVE.B		#LED_MODE,(CURSOR_MODE).W						; SEET TO LED MODE
+	MOVE.B		#LED_MODE,(CURSOR_MODE).W						; SET TO LED MODE
 
 RESTART_CURSOR:
 	BSR.W		INITIALIZE_CURSOR
